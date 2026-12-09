@@ -33,9 +33,77 @@ function getCodeText(node: ContentNode): string {
   return node.content?.map((c) => c.value).join('') || ''
 }
 
+const isCodeText = (n: TextNode) => n.nodeType === 'text' && !!n.marks?.some((m) => m.type === 'code')
+
+// Contentful often stores a code block and the prose that follows it (or precedes it) in a
+// single paragraph: a code-marked run with newlines, then plain text. Rendered as is, the
+// code collapses inline into the sentence. Split such paragraphs so each multi-line or
+// line-on-its-own code run becomes its own code paragraph, and the prose around it stays prose.
+function splitMixedParagraph(node: ContentNode): ContentNode[] {
+  if (node.nodeType !== 'paragraph' || !node.content || node.content.every(isCodeText)) return [node]
+
+  // Join adjacent code runs (e.g. code + bold+code) so a block isn't cut in pieces
+  const runs: TextNode[] = []
+  for (const child of node.content) {
+    const last = runs[runs.length - 1]
+    if (last && isCodeText(last) && isCodeText(child)) {
+      runs[runs.length - 1] = { ...last, value: last.value + child.value }
+    } else {
+      runs.push(child)
+    }
+  }
+
+  const isBlockCode = (i: number): boolean => {
+    const run = runs[i]
+    if (!isCodeText(run)) return false
+    const trimmed = run.value.trim()
+    if (!trimmed) return false
+    if (trimmed.includes('\n')) return true
+    // A one-line snippet that sits on its own line
+    const prev = runs[i - 1]
+    const next = runs[i + 1]
+    const startsLine = !prev || run.value.startsWith('\n') || (prev.nodeType === 'text' && prev.value.endsWith('\n'))
+    const endsLine = !next || run.value.endsWith('\n') || (next.nodeType === 'text' && next.value.startsWith('\n'))
+    return startsLine && endsLine
+  }
+
+  if (!runs.some((_, i) => isBlockCode(i))) return [node]
+
+  const out: ContentNode[] = []
+  let prose: TextNode[] = []
+  const flushProse = () => {
+    // Trim the line breaks that separated the prose from the code
+    const trimmed = prose.map((c, idx) => {
+      if (c.nodeType !== 'text') return c
+      let value = c.value
+      if (idx === 0) value = value.replace(/^\s+/, '')
+      if (idx === prose.length - 1) value = value.replace(/\s+$/, '')
+      return { ...c, value }
+    })
+    if (trimmed.some((c) => c.nodeType !== 'text' || c.value !== '')) {
+      out.push({ ...node, content: trimmed })
+    }
+    prose = []
+  }
+  runs.forEach((run, i) => {
+    if (isBlockCode(i)) {
+      flushProse()
+      out.push({
+        nodeType: 'paragraph',
+        content: [{ ...run, value: run.value.replace(/^\n+|\s+$/g, '') }],
+        data: {},
+      })
+    } else {
+      prose.push(run)
+    }
+  })
+  flushProse()
+  return out
+}
+
 function mergeCodeBlocks(doc: Document): Document {
   const merged: ContentNode[] = []
-  const nodes = doc.content as ContentNode[]
+  const nodes = (doc.content as ContentNode[]).flatMap(splitMixedParagraph)
   let i = 0
   while (i < nodes.length) {
     if (isCodeParagraph(nodes[i])) {
