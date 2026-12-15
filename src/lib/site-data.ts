@@ -59,13 +59,14 @@ export const projects: { id: number; name: string; image: string; video?: string
   },
   {
     id: 5,
-    name: 'Bag Street Kenya',
+    name: 'Bagstreet',
     image: '/projects/bagstreet.webp',
+    video: '/projects/video/bagstreet.mp4',
     category: 'E-commerce',
-    description: 'E-commerce platform for bags, shoes, and scarves with WhatsApp integration.',
-    tags: ['Next.js', 'WhatsApp API'],
-    github: 'https://github.com/markmumba/bag_street_kenya',
-    demo: 'https://bagstreetke.co.ke/',
+    description: 'Online store for a Kenyan handbag and accessories brand. Customer storefront, admin dashboard, gift vouchers, and M-Pesa and card checkout with countrywide delivery.',
+    tags: ['Bun', 'Hono', 'React', 'PostgreSQL', 'M-Pesa'],
+    github: 'https://github.com/markmumba/bagstreet-ecommerce',
+    demo: 'https://bagstreetke.com/',
   },
 ]
 
